@@ -1,14 +1,27 @@
 # ansible-tailscale
 
-Manages a Tailscale tailnet via the Tailscale REST API (`api.tailscale.com/api/v2`). Unlike most Ansible roles, this role does not SSH to managed hosts. All operations run against `localhost` with `connection: local` and communicate exclusively with the Tailscale API.
+Manages a Tailscale tailnet via the Tailscale REST API (`api.tailscale.com/api/v2`). This role does not install Tailscale on any host; all operations run against `localhost` with `connection: local` and communicate exclusively with the Tailscale API.
 
-Supported operations: approving advertised subnet routes, disabling key expiry on designated devices, enforcing MagicDNS nameservers, pushing ACL policies, and generating new auth keys.
+Supported operations: approving advertised subnet routes, disabling key expiry on designated devices, enforcing DNS nameservers and MagicDNS state, pushing ACL policies, and generating new auth keys.
 
 ## Requirements
 
 - Ansible 2.15 or later
-- A valid Tailscale API token with admin privileges ([generate one here](https://login.tailscale.com/admin/settings/keys))
+- A Tailscale API token with admin scope ([generate one here](https://login.tailscale.com/admin/settings/keys)); store it in Ansible Vault (see [Security](#security))
+- No additional collections required; all tasks use `ansible.builtin` modules only
 - No packages are installed on managed hosts
+
+## Feature Toggles
+
+All features default to `false`. Nothing runs without explicit opt-in.
+
+| Toggle | Default | What it does |
+|---|---|---|
+| `tailscale_manage_routes` | `false` | Queries the device list, finds `tailscale_router_hostname`, and approves any unapproved routes from `tailscale_advertised_routes` |
+| `tailscale_manage_devices` | `false` | Reports all tailnet devices and disables key expiry for any hostname listed in `tailscale_no_expiry_nodes` |
+| `tailscale_manage_dns` | `false` | Enforces `tailscale_dns_nameservers` and the `tailscale_dns_magic_dns` MagicDNS setting on the tailnet |
+| `tailscale_manage_acl` | `false` | Validates and pushes the ACL policy file to the tailnet (see [ACL Management](#acl-management)) |
+| `tailscale_generate_key` | `false` | Generates a new pre-authorized auth key and prints it once to stdout (see [Security](#security)) |
 
 ## Role Variables
 
@@ -18,7 +31,7 @@ All variables are defined in `defaults/main.yml`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `tailscale_api_token` | `""` | API token with admin privileges. Required. Use Ansible Vault. |
+| `tailscale_api_token` | `""` | API token with admin scope. Required. Use Ansible Vault. |
 | `tailscale_api_base_url` | `"https://api.tailscale.com/api/v2"` | Tailscale API base URL |
 | `tailscale_tailnet` | `"-"` | Tailnet identifier; `-` resolves to the default tailnet for the API token |
 
@@ -27,52 +40,86 @@ All variables are defined in `defaults/main.yml`.
 | Variable | Default | Description |
 |---|---|---|
 | `tailscale_router_hostname` | `""` | Hostname of the device advertising subnet routes |
-| `tailscale_advertised_routes` | `[]` | Subnet routes to auto-approve (e.g. `["10.0.0.0/24"]`) |
+| `tailscale_advertised_routes` | `[]` | Subnet CIDRs to approve (e.g. `["10.0.0.0/24"]`); only routes already advertised by the device are approved |
 
 ### Device management (`tailscale_manage_devices`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `tailscale_no_expiry_nodes` | `[]` | Hostnames to disable key expiry on (always-on nodes) |
+| `tailscale_no_expiry_nodes` | `[]` | Hostnames to disable key expiry on; skips nodes where expiry is already disabled |
 
 ### DNS management (`tailscale_manage_dns`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `tailscale_dns_nameservers` | `[]` | DNS nameservers to enforce for the tailnet |
+| `tailscale_dns_nameservers` | `[]` | DNS nameserver IPs to enforce for the tailnet |
 | `tailscale_dns_magic_dns` | `true` | Whether MagicDNS is enabled |
+
+### ACL management (`tailscale_manage_acl`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `tailscale_acl_policy_path` | `""` | Path to the ACL policy JSON file; defaults to `files/policy.json` inside the role if unset |
 
 ### Auth key generation (`tailscale_generate_key`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `tailscale_auth_key_reusable` | `false` | Whether the generated key is reusable |
-| `tailscale_auth_key_ephemeral` | `false` | Whether the generated key is ephemeral |
-| `tailscale_auth_key_preauthorized` | `true` | Whether devices skip approval when using the key |
-| `tailscale_auth_key_expiry_seconds` | `86400` | Key expiry in seconds (default: 24 hours) |
-| `tailscale_auth_key_tags` | `[]` | Tags to apply to devices using the key (must be defined in the tailnet policy) |
+| `tailscale_auth_key_reusable` | `false` | Whether the generated key can be used more than once |
+| `tailscale_auth_key_ephemeral` | `false` | Whether devices authenticated with the key are removed on disconnect |
+| `tailscale_auth_key_preauthorized` | `true` | Whether devices skip admin approval when using the key |
+| `tailscale_auth_key_expiry_seconds` | `86400` | Key validity period in seconds (default: 24 hours) |
+| `tailscale_auth_key_tags` | `[]` | Tags to apply to devices using the key; tags must be defined in the tailnet policy before use |
 
-### Feature toggles
+## ACL Management
 
-All features default to `false`. Enable only what you need.
+Before setting `tailscale_manage_acl: true`, populate `files/policy.json` inside the role directory. The role will fail at the file-existence check if the file is absent.
 
-| Toggle | Default | What it does |
-|---|---|---|
-| `tailscale_manage_routes` | `false` | Approve advertised subnet routes on `tailscale_router_hostname` |
-| `tailscale_manage_devices` | `false` | Report devices and disable key expiry for nodes in `tailscale_no_expiry_nodes` |
-| `tailscale_manage_dns` | `false` | Enforce MagicDNS nameservers and MagicDNS state |
-| `tailscale_manage_acl` | `false` | Push `files/policy.json` to the tailnet ACL |
-| `tailscale_generate_key` | `false` | Generate and print a new auth key (opt-in, one-shot) |
+`files/policy.json.example` shows the expected schema:
 
-## Dependencies
+```json
+{
+  "grants": [
+    {
+      "src": ["*"],
+      "dst": ["*"],
+      "ip": ["*"]
+    }
+  ],
+  "ssh": [
+    {
+      "action": "check",
+      "src": ["autogroup:member"],
+      "dst": ["autogroup:self"],
+      "users": ["autogroup:nonroot", "root"]
+    }
+  ]
+}
+```
 
-None.
+To store your policy file outside the role directory, set `tailscale_acl_policy_path` to its absolute path. The role validates the policy against the Tailscale API before pushing it and will fail the play if validation returns errors.
 
-## Usage
+Export your current policy from the Tailscale admin console (Access Controls tab) to use as a starting point.
 
-This role runs against `localhost` — it calls the Tailscale API and does not SSH to any host.
+## Security
 
-### Playbook example
+**API token**: Set `tailscale_api_token` via Ansible Vault. Never commit the raw token to version control.
+
+```yaml
+# inventories/group_vars/all/secrets.yml (vault-encrypted)
+vault_tailscale_api_token: "tskey-api-..."
+```
+
+```yaml
+# playbook or role vars
+tailscale_api_token: "{{ vault_tailscale_api_token }}"
+```
+
+**Auth key generation**: When `tailscale_generate_key: true`, the generated key is printed in plaintext via a `debug` task. Ansible's `no_log` does not suppress `debug` output. Do not run this play with `--log-path` or in any CI system that captures or stores stdout. Copy the key from the terminal output and store it immediately in Ansible Vault or a secrets manager.
+
+## Example Playbook
+
+This example enables route management only. Set `vault_tailscale_api_token` in an Ansible Vault file before running.
 
 ```yaml
 ---
@@ -87,44 +134,17 @@ This role runs against `localhost` — it calls the Tailscale API and does not S
         tailscale_router_hostname: "my-subnet-router"
         tailscale_advertised_routes:
           - "10.0.0.0/24"
-        tailscale_manage_devices: true
-        tailscale_no_expiry_nodes:
-          - "my-subnet-router"
 ```
 
-### Approve routes only
+Run it:
 
 ```bash
-ansible-playbook site.yml -e tailscale_manage_routes=true
+ansible-playbook site.yml --ask-vault-pass
 ```
 
-### Generate a new auth key
+## Dependencies
 
-```bash
-ansible-playbook site.yml -e tailscale_generate_key=true
-```
-
-### Push an ACL policy
-
-Export the current policy from the Tailscale admin console (Access Controls tab) and save it as `files/policy.json`. The `policy.json.example` in this role shows the expected structure.
-
-```bash
-ansible-playbook site.yml -e tailscale_manage_acl=true
-```
-
-## Security
-
-Set `tailscale_api_token` via Ansible Vault. Never commit the raw token to version control.
-
-```yaml
-# inventories/group_vars/all/secrets.yml (vault-encrypted)
-vault_tailscale_api_token: "tskey-api-..."
-```
-
-```yaml
-# defaults/main.yml or playbook vars
-tailscale_api_token: "{{ vault_tailscale_api_token }}"
-```
+None.
 
 ## License
 
