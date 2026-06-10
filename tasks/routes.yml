@@ -35,6 +35,8 @@
     status_code: [200]
   register: tailscale_routes_response
   no_log: true
+  check_mode: false
+  changed_when: false
   when: tailscale_router_device.id is defined
 
 - name: Compute routes needing approval
@@ -65,5 +67,5 @@
       {{ tailscale_router_hostname }} ({{ tailscale_router_device.id }}):
       advertised={{ tailscale_routes_response.json.advertisedRoutes | default([]) }},
       enabled={{ tailscale_routes_response.json.enabledRoutes | default([]) }},
-      approved_this_run={{ tailscale_routes_to_approve | length }}
+      approved_this_run={{ tailscale_routes_to_approve | default([]) | length }}
   when: tailscale_router_device.id is defined

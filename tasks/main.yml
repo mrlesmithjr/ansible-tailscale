@@ -1,10 +1,14 @@
 ---
-- name: Fail if Tailscale API token is not set
-  ansible.builtin.fail:
-    msg: >-
-      tailscale_api_token is not set.
-      Set it via Ansible Vault or pass it as an extra variable.
-  when: tailscale_api_token | length == 0
+- name: Assert Tailscale API token is set
+  ansible.builtin.assert:
+    that:
+      - tailscale_api_token is defined
+      - tailscale_api_token | length > 0
+      - not (tailscale_api_token | string | regex_search('^\{\{'))
+    fail_msg: >-
+      tailscale_api_token is not set or was not resolved from vault.
+      Set it via Ansible Vault and ensure the vault file is decrypted.
+  when: true
 
 - name: Manage routes
   ansible.builtin.include_tasks: routes.yml

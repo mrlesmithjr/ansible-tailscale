@@ -27,6 +27,10 @@ tailscale_auth_key_tags: []
 tailscale_dns_nameservers: []
 tailscale_dns_magic_dns: true
 
+# Path to the ACL policy JSON file to push when tailscale_manage_acl: true
+# Defaults to files/policy.json in the role; override to use a file outside the role
+tailscale_acl_policy_path: ""
+
 # Feature toggles — all default false so nothing runs without explicit opt-in
 tailscale_manage_routes: false
 tailscale_manage_devices: false

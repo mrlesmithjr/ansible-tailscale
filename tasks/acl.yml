@@ -3,11 +3,19 @@
 # Enable with: tailscale_manage_acl=true
 # Populate policy.json first — see policy.json.example for reference
 
+- name: Fail if ACL policy file does not exist
+  ansible.builtin.fail:
+    msg: >-
+      {{ tailscale_acl_policy_path | default(role_path + '/files/policy.json') }} does not exist.
+      Copy files/policy.json.example to files/policy.json and populate it
+      with your tailnet ACL policy before enabling tailscale_manage_acl.
+  when: not (tailscale_acl_policy_path | default(role_path + '/files/policy.json')) is file
+
 - name: Load ACL policy from file
   ansible.builtin.set_fact:
     tailscale_acl_policy: "{{ lookup('ansible.builtin.file', tailscale_acl_policy_file) | from_json }}"
   vars:
-    tailscale_acl_policy_file: "{{ role_path }}/files/policy.json"
+    tailscale_acl_policy_file: "{{ tailscale_acl_policy_path | default(role_path + '/files/policy.json') }}"
 
 - name: Validate ACL policy
   ansible.builtin.uri:
@@ -25,10 +33,11 @@
 
 - name: Fail if ACL policy has validation errors
   ansible.builtin.fail:
-    msg: "ACL policy validation failed: {{ tailscale_acl_validate.json }}"
+    msg: "ACL policy validation failed: {{ tailscale_acl_validate.json.message }}"
   when:
     - tailscale_acl_validate.json is defined
-    - tailscale_acl_validate.json | length > 0
+    - tailscale_acl_validate.json.message is defined
+    - tailscale_acl_validate.json.message | length > 0
 
 - name: Push ACL policy
   ansible.builtin.uri:

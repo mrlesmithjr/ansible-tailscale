@@ -21,7 +21,10 @@
     status_code: [200]
   register: tailscale_new_key_response
   no_log: true
+  changed_when: true
 
+# This task intentionally prints the key in plaintext — no_log cannot suppress debug output.
+# Do not run this playbook with --log-path or in CI systems that capture stdout.
 - name: Display new auth key
   ansible.builtin.debug:
     msg: |-

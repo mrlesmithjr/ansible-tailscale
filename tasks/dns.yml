@@ -10,6 +10,7 @@
     status_code: [200]
   register: tailscale_dns_current_nameservers
   no_log: true
+  check_mode: false
   changed_when: false
 
 - name: Enforce DNS nameservers
@@ -37,6 +38,7 @@
     status_code: [200]
   register: tailscale_dns_current_preferences
   no_log: true
+  check_mode: false
   changed_when: false
 
 - name: Enforce MagicDNS setting
