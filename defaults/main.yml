@@ -1,0 +1,35 @@
+---
+# Set this — required for all API operations. Use Ansible Vault.
+tailscale_api_token: ""
+
+tailscale_api_base_url: "https://api.tailscale.com/api/v2"
+# "-" resolves to the default tailnet for the authenticated token
+tailscale_tailnet: "-"
+
+# Hostname of the device advertising subnet routes (used by tailscale_manage_routes)
+tailscale_router_hostname: ""
+
+# Subnets to approve on the router device — set to your network CIDRs
+tailscale_advertised_routes: []
+
+# Hostnames to disable key expiry on — set to your always-on nodes
+tailscale_no_expiry_nodes: []
+
+# Auth key generation settings (used only when tailscale_generate_key: true)
+tailscale_auth_key_reusable: false
+tailscale_auth_key_ephemeral: false
+tailscale_auth_key_preauthorized: true
+tailscale_auth_key_expiry_seconds: 86400
+# Tags must be defined in the tailnet policy if non-empty
+tailscale_auth_key_tags: []
+
+# DNS nameservers to enforce on the tailnet — set to your resolver IPs
+tailscale_dns_nameservers: []
+tailscale_dns_magic_dns: true
+
+# Feature toggles — all default false so nothing runs without explicit opt-in
+tailscale_manage_routes: false
+tailscale_manage_devices: false
+tailscale_manage_dns: false
+tailscale_manage_acl: false
+tailscale_generate_key: false

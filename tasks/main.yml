@@ -1,0 +1,27 @@
+---
+- name: Fail if Tailscale API token is not set
+  ansible.builtin.fail:
+    msg: >-
+      tailscale_api_token is not set.
+      Set it via Ansible Vault or pass it as an extra variable.
+  when: tailscale_api_token | length == 0
+
+- name: Manage routes
+  ansible.builtin.include_tasks: routes.yml
+  when: tailscale_manage_routes | bool
+
+- name: Manage devices
+  ansible.builtin.include_tasks: devices.yml
+  when: tailscale_manage_devices | bool
+
+- name: Manage DNS
+  ansible.builtin.include_tasks: dns.yml
+  when: tailscale_manage_dns | bool
+
+- name: Manage ACL policy
+  ansible.builtin.include_tasks: acl.yml
+  when: tailscale_manage_acl | bool
+
+- name: Generate new auth key
+  ansible.builtin.include_tasks: keys.yml
+  when: tailscale_generate_key | bool

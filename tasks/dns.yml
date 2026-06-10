@@ -1,0 +1,60 @@
+---
+# Enforce Tailscale DNS configuration — nameservers and MagicDNS
+
+- name: Get current DNS nameservers
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/dns/nameservers"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    status_code: [200]
+  register: tailscale_dns_current_nameservers
+  no_log: true
+  changed_when: false
+
+- name: Enforce DNS nameservers
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/dns/nameservers"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    body_format: json
+    body:
+      dns: "{{ tailscale_dns_nameservers }}"
+    status_code: [200]
+  when: >-
+    (tailscale_dns_current_nameservers.json.dns | default([]) | sort)
+    != (tailscale_dns_nameservers | sort)
+  changed_when: true
+  no_log: true
+
+- name: Get current DNS preferences
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/dns/preferences"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    status_code: [200]
+  register: tailscale_dns_current_preferences
+  no_log: true
+  changed_when: false
+
+- name: Enforce MagicDNS setting
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/dns/preferences"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    body_format: json
+    body:
+      magicDNS: "{{ tailscale_dns_magic_dns }}"
+    status_code: [200]
+  when: tailscale_dns_current_preferences.json.magicDNS | default(false) != tailscale_dns_magic_dns
+  changed_when: true
+  no_log: true
+
+- name: Report DNS status
+  ansible.builtin.debug:
+    msg: >-
+      nameservers={{ tailscale_dns_nameservers }},
+      magicDNS={{ tailscale_dns_magic_dns }}

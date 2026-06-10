@@ -1,0 +1,48 @@
+---
+# Push tailnet ACL policy from files/policy.json
+# Enable with: tailscale_manage_acl=true
+# Populate policy.json first — see policy.json.example for reference
+
+- name: Load ACL policy from file
+  ansible.builtin.set_fact:
+    tailscale_acl_policy: "{{ lookup('ansible.builtin.file', tailscale_acl_policy_file) | from_json }}"
+  vars:
+    tailscale_acl_policy_file: "{{ role_path }}/files/policy.json"
+
+- name: Validate ACL policy
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/acl/validate"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+      Content-Type: "application/json"
+    body_format: json
+    body: "{{ tailscale_acl_policy }}"
+    status_code: [200]
+  register: tailscale_acl_validate
+  no_log: true
+  changed_when: false
+
+- name: Fail if ACL policy has validation errors
+  ansible.builtin.fail:
+    msg: "ACL policy validation failed: {{ tailscale_acl_validate.json }}"
+  when:
+    - tailscale_acl_validate.json is defined
+    - tailscale_acl_validate.json | length > 0
+
+- name: Push ACL policy
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/acl"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+      Content-Type: "application/json"
+    body_format: json
+    body: "{{ tailscale_acl_policy }}"
+    status_code: [200]
+  no_log: true
+  changed_when: true
+
+- name: Report ACL policy applied
+  ansible.builtin.debug:
+    msg: "ACL policy applied from {{ role_path }}/files/policy.json"

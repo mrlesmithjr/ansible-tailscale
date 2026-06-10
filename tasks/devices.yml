@@ -1,0 +1,49 @@
+---
+# Report connected devices and disable key expiry for designated nodes
+
+- name: Get all devices in tailnet
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/devices"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    status_code: [200]
+  register: tailscale_all_devices
+  no_log: true
+  check_mode: false
+
+- name: Report connected devices
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.hostname }} ({{ item.id }}):
+      os={{ item.os }},
+      last_seen={{ item.lastSeen }},
+      key_expiry_disabled={{ item.keyExpiryDisabled | default(false) }}
+  loop: "{{ tailscale_all_devices.json.devices }}"
+  loop_control:
+    label: "{{ item.hostname }}"
+
+- name: Find nodes needing expiry disabled
+  ansible.builtin.set_fact:
+    tailscale_expiry_targets: >-
+      {{ tailscale_all_devices.json.devices
+         | selectattr('hostname', 'in', tailscale_no_expiry_nodes)
+         | rejectattr('keyExpiryDisabled', 'equalto', true)
+         | list }}
+
+- name: Disable key expiry for designated nodes
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/device/{{ item.id }}/key"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    body_format: json
+    body:
+      keyExpiryDisabled: true
+    status_code: [200]
+  loop: "{{ tailscale_expiry_targets }}"
+  loop_control:
+    label: "{{ item.hostname }}"
+  when: tailscale_expiry_targets | length > 0
+  changed_when: true
+  no_log: true

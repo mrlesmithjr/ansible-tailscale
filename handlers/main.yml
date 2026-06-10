@@ -1,0 +1,3 @@
+---
+# No service handlers — this role manages the tailnet via the Tailscale REST API
+# and does not install or restart any local services.

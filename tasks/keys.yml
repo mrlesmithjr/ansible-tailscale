@@ -1,0 +1,31 @@
+---
+# Generate a new pre-authorized auth key via the Tailscale API
+# Generated key is printed once — copy it and store it securely (e.g. Ansible Vault).
+
+- name: Generate new Tailscale auth key
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/keys"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    body_format: json
+    body:
+      capabilities:
+        devices:
+          create:
+            reusable: "{{ tailscale_auth_key_reusable }}"
+            ephemeral: "{{ tailscale_auth_key_ephemeral }}"
+            preauthorized: "{{ tailscale_auth_key_preauthorized }}"
+            tags: "{{ tailscale_auth_key_tags }}"
+      expirySeconds: "{{ tailscale_auth_key_expiry_seconds }}"
+    status_code: [200]
+  register: tailscale_new_key_response
+  no_log: true
+
+- name: Display new auth key
+  ansible.builtin.debug:
+    msg: |-
+      New Tailscale auth key (copy this now — it will not be shown again):
+      {{ tailscale_new_key_response.json.key }}
+
+      Store it securely, for example in Ansible Vault.

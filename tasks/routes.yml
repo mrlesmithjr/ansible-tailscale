@@ -1,0 +1,69 @@
+---
+# Approve advertised subnet routes on the tailscale-router device
+
+- name: Get all devices in tailnet
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/tailnet/{{ tailscale_tailnet }}/devices"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    status_code: [200]
+  register: tailscale_devices_response
+  no_log: true
+  check_mode: false
+
+- name: Find tailscale-router device
+  ansible.builtin.set_fact:
+    tailscale_router_device: >-
+      {{ tailscale_devices_response.json.devices
+         | selectattr('hostname', 'equalto', tailscale_router_hostname)
+         | list | first | default({}) }}
+
+- name: Warn if tailscale-router is not in tailnet
+  ansible.builtin.debug:
+    msg: >-
+      Device '{{ tailscale_router_hostname }}' not found in tailnet.
+      Skipping route approval. Provision the VM and connect it to Tailscale, then re-run.
+  when: tailscale_router_device.id is not defined
+
+- name: Get current routes for tailscale-router
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/device/{{ tailscale_router_device.id }}/routes"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    status_code: [200]
+  register: tailscale_routes_response
+  no_log: true
+  when: tailscale_router_device.id is defined
+
+- name: Compute routes needing approval
+  ansible.builtin.set_fact:
+    tailscale_routes_to_approve: >-
+      {{ tailscale_routes_response.json.advertisedRoutes | default([])
+         | intersect(tailscale_advertised_routes)
+         | difference(tailscale_routes_response.json.enabledRoutes | default([])) }}
+  when: tailscale_router_device.id is defined
+
+- name: Approve unapproved advertised routes
+  ansible.builtin.uri:
+    url: "{{ tailscale_api_base_url }}/device/{{ tailscale_router_device.id }}/routes"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ tailscale_api_token }}"
+    body_format: json
+    body:
+      routes: "{{ (tailscale_routes_response.json.enabledRoutes | default([])) + tailscale_routes_to_approve }}"
+    status_code: [200]
+  when: tailscale_router_device.id is defined and tailscale_routes_to_approve | length > 0
+  changed_when: true
+  no_log: true
+
+- name: Report routes status
+  ansible.builtin.debug:
+    msg: >-
+      {{ tailscale_router_hostname }} ({{ tailscale_router_device.id }}):
+      advertised={{ tailscale_routes_response.json.advertisedRoutes | default([]) }},
+      enabled={{ tailscale_routes_response.json.enabledRoutes | default([]) }},
+      approved_this_run={{ tailscale_routes_to_approve | length }}
+  when: tailscale_router_device.id is defined
