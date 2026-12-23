@@ -1,3 +1,5 @@
+> **This repository is archived and no longer maintained.** It was never released. Tailscale's own install script or its Terraform provider are better options. Existing Galaxy installs keep working, but there will be no further fixes.
+
 # ansible-tailscale
 
 Manages a Tailscale tailnet via the Tailscale REST API (`api.tailscale.com/api/v2`). This role does not install Tailscale on any host; all operations run against `localhost` with `connection: local` and communicate exclusively with the Tailscale API.
